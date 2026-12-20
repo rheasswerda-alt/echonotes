@@ -1,0 +1,2006 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EchoNotes Pro — AI Meeting Notes Studio</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter, Plus Jakarta Sans & Noto Sans SC for crisp CJK support -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- html2pdf.js for direct PDF export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                            900: '#312e81',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        :root {
+            --accent: #4f46e5;
+            --accent-soft: #eef2ff;
+            --accent-border: #c7d2fe;
+            --doc-font-size: 0.9375rem;
+            --doc-leading: 1.65;
+        }
+        [data-accent="slate"] {
+            --accent: #0f172a;
+            --accent-soft: #f1f5f9;
+            --accent-border: #cbd5e1;
+        }
+        [data-accent="emerald"] {
+            --accent: #059669;
+            --accent-soft: #ecfdf5;
+            --accent-border: #a7f3d0;
+        }
+        [data-accent="rose"] {
+            --accent: #e11d48;
+            --accent-soft: #fff1f2;
+            --accent-border: #fecdd3;
+        }
+
+        .doc-accent-text { color: var(--accent); }
+        .doc-accent-bg { background-color: var(--accent); }
+        .doc-accent-soft-bg { background-color: var(--accent-soft); }
+        .doc-accent-border { border-color: var(--accent); }
+
+        /* Smooth custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        .dark ::-webkit-scrollbar-thumb { background: #334155; }
+
+        /* Pulsing halo for live recorder */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.9); opacity: 0.85; }
+            70% { transform: scale(1.38); opacity: 0; }
+            100% { transform: scale(1.38); opacity: 0; }
+        }
+        .recording-pulse::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 9999px;
+            background: #ef4444;
+            animation: pulse-ring 1.6s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+            z-index: 0;
+        }
+
+        /* A4 floating paper canvas */
+        .document-paper {
+            box-shadow: 0 1px 3px rgba(15,23,42,0.04), 0 12px 32px -8px rgba(15,23,42,0.08);
+            font-size: var(--doc-font-size);
+            line-height: var(--doc-leading);
+            font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', sans-serif;
+        }
+        /* Bilingual text pairing styles */
+        .bilingual-orig {
+            display: block;
+            color: #475569;
+            font-size: 0.92em;
+            margin-top: 0.25rem;
+            padding-left: 0.65rem;
+            border-left: 2px solid var(--accent-border);
+        }
+        .document-paper[dir="rtl"] .bilingual-orig {
+            padding-left: 0;
+            padding-right: 0.65rem;
+            border-left: none;
+            border-right: 2px solid var(--accent-border);
+        }
+        .lang-pill-tag {
+            display: inline-block;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            padding: 1px 6px;
+            border-radius: 4px;
+            background: var(--accent-soft);
+            color: var(--accent);
+            margin-right: 6px;
+        }
+        .editable-field {
+            transition: background-color 0.15s ease, box-shadow 0.15s ease;
+            border-radius: 6px;
+        }
+        .editable-field:hover {
+            background-color: rgba(99, 102, 241, 0.04);
+        }
+        .editable-field:focus {
+            outline: none;
+            background-color: rgba(99, 102, 241, 0.06);
+            box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.22);
+        }
+
+        /* Highlight match in transcript search */
+        mark.tx-hl {
+            background-color: #fef08a;
+            color: #0f172a;
+            padding: 0 2px;
+            border-radius: 3px;
+        }
+
+        /* Subtle fade/slide transitions */
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-up {
+            animation: fadeUp 0.28s ease-out forwards;
+        }
+
+        /* Print / PDF Styles */
+        @media print {
+            body { background: #ffffff !important; color: #0f172a !important; }
+            .no-print { display: none !important; }
+            .print-full {
+                display: block !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                overflow: visible !important;
+            }
+            .document-paper {
+                box-shadow: none !important;
+                border: none !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                max-width: 100% !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-[#F8FAFC] text-slate-900 dark:bg-slate-950 dark:text-slate-100 h-screen overflow-hidden flex font-sans antialiased transition-colors duration-200">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="no-print fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] z-30 hidden lg:hidden"></div>
+
+    <!-- ==================== LEFT SIDEBAR ==================== -->
+    <aside id="sidebar" class="no-print fixed lg:static inset-y-0 left-0 z-40 w-[268px] shrink-0 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 flex flex-col transition-transform duration-200 -translate-x-full lg:translate-x-0">
+        <!-- Brand Header -->
+        <div class="h-14 px-4 flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80">
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-lg bg-slate-900 dark:bg-indigo-600 flex items-center justify-center shadow-sm">
+                    <i data-lucide="audio-waveform" class="w-4 h-4 text-white"></i>
+                </div>
+                <div class="leading-none">
+                    <div class="flex items-center gap-1.5">
+                        <span class="font-display font-bold text-sm tracking-tight text-slate-900 dark:text-white">EchoNotes</span>
+                        <span class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-500/30">Pro</span>
+                    </div>
+                    <span class="text-[11px] text-slate-400 dark:text-slate-500">Meeting Studio</span>
+                </div>
+            </div>
+            <button id="btn-sidebar-close" type="button" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" title="Close sidebar">
+                <i data-lucide="panel-left-close" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <!-- Primary Action -->
+        <div class="p-3">
+            <button id="btn-new-note" type="button" class="w-full py-2 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-500 text-white text-sm font-medium flex items-center justify-center gap-2 shadow-sm transition active:scale-[0.98]">
+                <i data-lucide="plus" class="w-4 h-4"></i>
+                New Note
+            </button>
+        </div>
+
+        <!-- Recent Notes History -->
+        <div class="flex-1 overflow-y-auto px-3 pb-3">
+            <div class="flex items-center justify-between px-2 mb-2">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Recent Notes</span>
+                <span id="notes-count-badge" class="text-[11px] font-medium text-slate-400 tabular-nums">0</span>
+            </div>
+            <div id="recent-notes-list" class="space-y-1">
+                <!-- Dynamically populated from localStorage -->
+            </div>
+        </div>
+
+        <!-- Workspace Stats / Quick Tips -->
+        <div class="p-3 border-t border-slate-100 dark:border-slate-800/80">
+            <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60 p-3">
+                <div class="flex items-center justify-between text-xs mb-2">
+                    <span class="font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-500"></i>
+                        Workspace Stats
+                    </span>
+                    <button id="btn-open-shortcuts" type="button" class="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline font-medium">Shortcuts</button>
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-center">
+                    <div class="bg-white dark:bg-slate-900/70 rounded-lg py-1.5 px-2 border border-slate-200/60 dark:border-slate-700/50">
+                        <div id="stat-total-notes" class="text-sm font-bold text-slate-900 dark:text-white tabular-nums">3</div>
+                        <div class="text-[10px] text-slate-500 dark:text-slate-400">Saved Notes</div>
+                    </div>
+                    <div class="bg-white dark:bg-slate-900/70 rounded-lg py-1.5 px-2 border border-slate-200/60 dark:border-slate-700/50">
+                        <div id="stat-open-tasks" class="text-sm font-bold text-indigo-600 dark:text-indigo-400 tabular-nums">0</div>
+                        <div class="text-[10px] text-slate-500 dark:text-slate-400">Open Tasks</div>
+                    </div>
+                </div>
+                <button id="btn-sidebar-settings" type="button" class="mt-2.5 w-full py-2 px-3 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700/70 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-between transition">
+                    <span class="flex items-center gap-2">
+                        <i data-lucide="settings" class="w-3.5 h-3.5 text-slate-500 dark:text-slate-400"></i>
+                        API Settings
+                    </span>
+                    <span id="sidebar-api-dot" class="w-2 h-2 rounded-full bg-amber-500" title="API Key status"></span>
+                </button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- ==================== MAIN APP AREA ==================== -->
+    <div class="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+
+        <!-- Sticky Top Header -->
+        <header class="no-print h-14 shrink-0 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 px-3 sm:px-5 flex items-center justify-between gap-3 z-20">
+            <!-- Left: Toggle + Breadcrumb/Editable Title + Save Pill -->
+            <div class="flex items-center gap-2 min-w-0 flex-1">
+                <button id="btn-sidebar-toggle" type="button" class="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Toggle Sidebar">
+                    <i data-lucide="panel-left" class="w-4 h-4"></i>
+                </button>
+
+                <span class="hidden sm:inline text-slate-300 dark:text-slate-700">/</span>
+
+                <input id="header-title-input" type="text" value="New Meeting Note" aria-label="Note title"
+                    class="min-w-0 flex-1 max-w-md bg-transparent text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:bg-slate-100 dark:focus:bg-slate-800 px-2 py-1 rounded-md truncate transition">
+
+                <span id="save-status-pill" class="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-500/20 shrink-0">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    Saved
+                </span>
+            </div>
+
+            <!-- Right: View Switcher, Dark Mode, Export Dropdown -->
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <!-- Toggle back to Input Studio if viewing a document -->
+                <button id="btn-toggle-view" type="button" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700 transition">
+                    <i data-lucide="mic" class="w-3.5 h-3.5"></i>
+                    <span class="hidden md:inline">Audio Input</span>
+                </button>
+
+                <!-- BYOK API Settings Button -->
+                <button id="btn-header-settings" type="button" aria-label="API Settings" title="API Settings (Gemini Key)" class="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700 transition">
+                    <i data-lucide="settings" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">API Settings</span>
+                    <span id="header-api-dot" class="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>
+                </button>
+
+                <button id="theme-toggle" type="button" aria-label="Toggle Dark Mode" class="p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                    <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
+                    <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+                </button>
+
+                <!-- Export Dropdown -->
+                <div class="relative">
+                    <button id="btn-export-menu" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition active:scale-[0.98]">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        <span>Export</span>
+                        <i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-80"></i>
+                    </button>
+
+                    <div id="export-dropdown" class="hidden absolute right-0 mt-2 w-52 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl py-1.5 z-50">
+                        <button id="btn-export-pdf" type="button" class="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5">
+                            <i data-lucide="file-down" class="w-4 h-4 text-rose-500"></i>
+                            <div>
+                                <div class="font-semibold">Download PDF</div>
+                                <div class="text-[10px] text-slate-400">Print-ready A4 layout</div>
+                            </div>
+                        </button>
+                        <button id="btn-export-doc" type="button" class="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5">
+                            <i data-lucide="file-text" class="w-4 h-4 text-blue-500"></i>
+                            <div>
+                                <div class="font-semibold">Download Word (.doc)</div>
+                                <div class="text-[10px] text-slate-400">Editable styled document</div>
+                            </div>
+                        </button>
+                        <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
+                        <button id="btn-copy-md" type="button" class="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5">
+                            <i data-lucide="copy" class="w-4 h-4 text-emerald-500"></i>
+                            <div>
+                                <div class="font-semibold">Copy Markdown</div>
+                                <div class="text-[10px] text-slate-400">Paste into Notion / Slack</div>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- ==================== SCROLLABLE WORKSPACE ==================== -->
+        <main class="flex-1 overflow-y-auto print-full">
+
+            <!-- VIEW 1: INPUT STUDIO -->
+            <div id="view-input" class="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12 animate-fade-up">
+                <div class="text-center mb-8">
+                    <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/20 mb-4">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                        AI-Powered Meeting Studio
+                    </div>
+                    <h1 class="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                        Turn any conversation into<br class="hidden sm:block">
+                        <span class="text-indigo-600 dark:text-indigo-400">executive-ready docs</span>
+                    </h1>
+                    <p class="mt-2.5 text-sm sm:text-base text-slate-500 dark:text-slate-400 max-w-xl mx-auto">
+                        Record live, drop an audio file, or paste a transcript. Export polished PDF and Word documents in seconds.
+                    </p>
+                </div>
+
+                <!-- Elevated Input Card -->
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+                    <!-- Segmented Control -->
+                    <div class="p-2 bg-slate-50/90 dark:bg-slate-900/80 border-b border-slate-200/80 dark:border-slate-800">
+                        <div class="grid grid-cols-3 gap-1 bg-slate-200/60 dark:bg-slate-800 p-1 rounded-xl">
+                            <button id="tab-record" type="button" class="input-tab py-2 px-2 rounded-lg text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm">
+                                <i data-lucide="mic" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+                                <span>Live Record</span>
+                            </button>
+                            <button id="tab-upload" type="button" class="input-tab py-2 px-2 rounded-lg text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
+                                <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+                                <span>Upload Audio</span>
+                            </button>
+                            <button id="tab-paste" type="button" class="input-tab py-2 px-2 rounded-lg text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">
+                                <i data-lucide="align-left" class="w-4 h-4"></i>
+                                <span>Paste Transcript</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- TAB PANEL 1: Live Record -->
+                    <div id="panel-record" class="p-6 sm:p-8 flex flex-col items-center text-center">
+                        <div class="flex items-center gap-2 mb-2">
+                            <span id="rec-status-dot" class="w-2 h-2 rounded-full bg-slate-300 dark:bg-slate-600"></span>
+                            <span id="rec-status-text" class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Ready to record</span>
+                        </div>
+                        <div id="rec-timer" class="font-display text-4xl sm:text-5xl font-bold tabular-nums tracking-tight text-slate-900 dark:text-white mb-5">00:00</div>
+
+                        <!-- Live Waveform Visualizer -->
+                        <div class="w-full h-20 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 relative flex items-center justify-center overflow-hidden mb-6">
+                            <canvas id="waveform-canvas" class="w-full h-full"></canvas>
+                            <span id="waveform-placeholder" class="absolute text-xs font-medium text-slate-400 dark:text-slate-500 pointer-events-none">Live audio waveform appears here</span>
+                        </div>
+
+                        <!-- Recorder Controls -->
+                        <div class="flex items-center justify-center gap-4">
+                            <button id="btn-rec-pause" type="button" class="hidden w-12 h-12 rounded-full bg-amber-500 hover:bg-amber-600 text-white flex items-center justify-center shadow-md transition active:scale-95" title="Pause / Resume">
+                                <i data-lucide="pause" class="w-5 h-5" id="icon-pause"></i>
+                                <i data-lucide="play" class="w-5 h-5 hidden" id="icon-resume"></i>
+                            </button>
+
+                            <button id="btn-rec-start" type="button" class="relative w-16 h-16 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center shadow-lg shadow-indigo-500/30 transition active:scale-95" title="Start Recording">
+                                <i data-lucide="mic" class="w-7 h-7 relative z-10"></i>
+                            </button>
+
+                            <button id="btn-rec-stop" type="button" class="hidden w-12 h-12 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center shadow-md transition active:scale-95" title="Stop Recording">
+                                <i data-lucide="square" class="w-5 h-5 fill-current"></i>
+                            </button>
+                        </div>
+
+                        <p id="rec-hint" class="mt-3 text-xs text-slate-500 dark:text-slate-400">Click the microphone button to start recording your meeting.</p>
+
+                        <!-- Playback Preview -->
+                        <div id="rec-preview-box" class="hidden w-full mt-6 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-left">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                                    <i data-lucide="check-circle-2" class="w-4 h-4"></i> Recording ready for AI processing
+                                </span>
+                                <button id="btn-rec-clear" type="button" class="text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline">Discard</button>
+                            </div>
+                            <audio id="rec-audio-player" controls class="w-full h-9"></audio>
+                        </div>
+                    </div>
+
+                    <!-- TAB PANEL 2: Upload Audio -->
+                    <div id="panel-upload" class="hidden p-6 sm:p-8">
+                        <div id="drop-zone" class="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-400 rounded-2xl p-8 text-center cursor-pointer transition bg-slate-50/60 dark:bg-slate-950/40">
+                            <input id="audio-file-input" type="file" accept=".mp3,.wav,.m4a,.webm,.ogg,audio/*" class="hidden">
+                            <div class="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto mb-3">
+                                <i data-lucide="file-audio" class="w-6 h-6"></i>
+                            </div>
+                            <p class="text-sm font-semibold text-slate-800 dark:text-slate-100">Drag &amp; drop your recording, or <span class="text-indigo-600 dark:text-indigo-400 underline">browse</span></p>
+                            <div class="flex flex-wrap items-center justify-center gap-1.5 mt-3">
+                                <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-500">MP3</span>
+                                <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-500">WAV</span>
+                                <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-500">M4A</span>
+                                <span class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-500">WebM</span>
+                            </div>
+                        </div>
+
+                        <div id="upload-preview-box" class="hidden mt-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                            <div class="flex items-start justify-between gap-2 mb-3">
+                                <div class="flex items-center gap-3 min-w-0">
+                                    <div class="w-9 h-9 rounded-lg bg-indigo-100 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                                        <i data-lucide="music" class="w-4 h-4"></i>
+                                    </div>
+                                    <div class="min-w-0">
+                                        <p id="upload-file-name" class="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">meeting.mp3</p>
+                                        <p id="upload-file-size" class="text-[11px] text-slate-500">0 MB</p>
+                                    </div>
+                                </div>
+                                <button id="btn-upload-clear" type="button" class="p-1 text-slate-400 hover:text-rose-500" title="Remove file">
+                                    <i data-lucide="x" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                            <audio id="upload-audio-player" controls class="w-full h-9"></audio>
+                        </div>
+                    </div>
+
+                    <!-- TAB PANEL 3: Paste Transcript -->
+                    <div id="panel-paste" class="hidden p-6 sm:p-8">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                            <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">Load a sample meeting:</span>
+                            <div class="flex flex-wrap gap-1.5">
+                                <button type="button" data-sample-key="mandarin" class="sample-chip px-2.5 py-1 rounded-full text-[11px] font-medium bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300 border border-rose-200/70 dark:border-rose-500/20 transition">🇨🇳 中文会议 (Mandarin)</button>
+                                <button type="button" data-sample-key="product" class="sample-chip px-2.5 py-1 rounded-full text-[11px] font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/20 transition">Product Sync</button>
+                                <button type="button" data-sample-key="client" class="sample-chip px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/20 transition">Client Discovery</button>
+                                <button type="button" data-sample-key="standup" class="sample-chip px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 hover:bg-amber-100 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300 border border-amber-200/70 dark:border-amber-500/20 transition">Weekly Standup</button>
+                            </div>
+                        </div>
+                        <textarea id="paste-textarea" rows="7" placeholder="Paste your raw meeting transcript, Mandarin voice note text (中文语音笔记), or rough notes here..."
+                            class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/50 p-3.5 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 resize-y"></textarea>
+                    <!-- Customization Controls (Pill Selectors + Language & Translation) -->
+                    <div class="px-6 sm:px-8 py-5 bg-slate-50/80 dark:bg-slate-900/60 border-t border-slate-200/80 dark:border-slate-800 space-y-4">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Note Template</span>
+                                <div id="template-pills" class="flex flex-wrap gap-1.5">
+                                    <button type="button" data-value="Executive Summary" class="template-pill active px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white dark:bg-indigo-600 transition">Executive Summary</button>
+                                    <button type="button" data-value="Action-Focused" class="template-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-slate-300 transition">Action-Focused</button>
+                                    <button type="button" data-value="Detailed Minutes" class="template-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-slate-300 transition">Detailed Minutes</button>
+                                    <button type="button" data-value="Client Recap" class="template-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-slate-300 transition">Client Recap</button>
+                                </div>
+                            </div>
+                            <div>
+                                <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Tone &amp; Depth</span>
+                                <div id="tone-pills" class="flex flex-wrap gap-1.5">
+                                    <button type="button" data-value="Concise" class="tone-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-slate-300 transition">Concise</button>
+                                    <button type="button" data-value="Balanced" class="tone-pill active px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white dark:bg-indigo-600 transition">Balanced</button>
+                                    <button type="button" data-value="Comprehensive" class="tone-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-slate-300 transition">Comprehensive</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- NEW: Multilingual & Bilingual Translation Controls -->
+                        <div class="pt-3 border-t border-slate-200/70 dark:border-slate-800/80">
+                            <div class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-2.5">
+                                <i data-lucide="languages" class="w-3.5 h-3.5"></i>
+                                Language &amp; Bilingual Translation
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <!-- Source Language -->
+                                <div>
+                                    <label for="source-lang-select" class="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Source Language</label>
+                                    <select id="source-lang-select" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                                        <option value="Auto-Detect">Auto-Detect</option>
+                                        <option value="Mandarin Chinese (Simplified - 中文)">Mandarin Chinese (简体中文)</option>
+                                        <option value="Mandarin Chinese (Traditional - 繁體中文)">Mandarin Chinese (繁體中文)</option>
+                                        <option value="English">English</option>
+                                        <option value="Spanish (Español)">Spanish (Español)</option>
+                                        <option value="French (Français)">French (Français)</option>
+                                        <option value="German (Deutsch)">German (Deutsch)</option>
+                                        <option value="Japanese (日本語)">Japanese (日本語)</option>
+                                        <option value="Korean (한국어)">Korean (한국어)</option>
+                                        <option value="Indonesian (Bahasa Indonesia)">Indonesian (Bahasa Indonesia)</option>
+                                        <option value="Arabic (العربية)">Arabic (العربية)</option>
+                                        <option value="Portuguese (Português)">Portuguese (Português)</option>
+                                        <option value="Hindi (हिन्दी)">Hindi (हिन्दी)</option>
+                                        <option value="Russian (Русский)">Russian (Русский)</option>
+                                        <option value="Italian (Italiano)">Italian (Italiano)</option>
+                                        <option value="Thai (ภาษาไทย)">Thai (ภาษาไทย)</option>
+                                        <option value="Vietnamese (Tiếng Việt)">Vietnamese (Tiếng Việt)</option>
+                                        <option value="__custom__">Other language...</option>
+                                    </select>
+                                    <input id="source-lang-custom" type="text" placeholder="Enter source language..." class="hidden mt-1.5 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                                </div>
+
+                                <!-- Output Mode Segmented Control -->
+                                <div>
+                                    <span class="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Output Mode</span>
+                                    <div class="grid grid-cols-2 gap-1 bg-slate-200/70 dark:bg-slate-800 p-1 rounded-lg">
+                                        <button type="button" data-outmode="monolingual" class="outmode-btn active py-1.5 px-2 rounded-md text-[11px] font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm transition">Monolingual</button>
+                                        <button type="button" data-outmode="bilingual" class="outmode-btn py-1.5 px-2 rounded-md text-[11px] font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">Bilingual</button>
+                                    </div>
+                                </div>
+
+                                <!-- Target Language -->
+                                <div>
+                                    <label for="target-lang-select" class="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Target Output Language</label>
+                                    <select id="target-lang-select" class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-2 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                                        <option value="English" selected>English</option>
+                                        <option value="Mandarin Chinese (Simplified - 简体中文)">Mandarin Chinese (简体中文)</option>
+                                        <option value="Mandarin Chinese (Traditional - 繁體中文)">Mandarin Chinese (繁體中文)</option>
+                                        <option value="Spanish (Español)">Spanish (Español)</option>
+                                        <option value="French (Français)">French (Français)</option>
+                                        <option value="German (Deutsch)">German (Deutsch)</option>
+                                        <option value="Japanese (日本語)">Japanese (日本語)</option>
+                                        <option value="Korean (한국어)">Korean (한국어)</option>
+                                        <option value="Indonesian (Bahasa Indonesia)">Indonesian (Bahasa Indonesia)</option>
+                                        <option value="Arabic (العربية)">Arabic (العربية)</option>
+                                        <option value="Portuguese (Português)">Portuguese (Português)</option>
+                                        <option value="Hindi (हिन्दी)">Hindi (हिन्दी)</option>
+                                        <option value="Russian (Русский)">Russian (Русский)</option>
+                                        <option value="Italian (Italiano)">Italian (Italiano)</option>
+                                        <option value="Thai (ภาษาไทย)">Thai (ภาษาไทย)</option>
+                                        <option value="Vietnamese (Tiếng Việt)">Vietnamese (Tiếng Việt)</option>
+                                        <option value="__custom__">Other language...</option>
+                                    </select>
+                                    <input id="target-lang-custom" type="text" placeholder="Any language (e.g., Dutch, Turkish)..." class="hidden mt-1.5 w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="pt-1 flex flex-col sm:flex-row items-center gap-3">
+                            <button id="btn-generate" type="button" disabled class="w-full sm:flex-1 py-3 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition active:scale-[0.99]">
+                                <i data-lucide="wand-2" class="w-4 h-4"></i>
+                                Generate Notes
+                            </button>
+                            <button id="btn-quick-demo" type="button" class="w-full sm:w-auto py-3 px-5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-semibold text-sm flex items-center justify-center gap-2 transition">
+                                <i data-lucide="play-circle" class="w-4 h-4 text-indigo-500"></i>
+                                Instant Demo
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW 2: AI PROCESSING STATE -->
+            <div id="view-loading" class="hidden max-w-lg mx-auto px-4 py-24 text-center animate-fade-up">
+                <div class="w-16 h-16 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/70 dark:border-indigo-500/20 flex items-center justify-center mx-auto mb-6">
+                    <i data-lucide="loader-2" class="w-8 h-8 text-indigo-600 dark:text-indigo-400 animate-spin"></i>
+                </div>
+                <h2 id="loading-title" class="font-display text-xl font-bold text-slate-900 dark:text-white mb-2">Transcribing audio...</h2>
+                <p id="loading-sub" class="text-sm text-slate-500 dark:text-slate-400 mb-6">Converting speech and identifying speakers cleanly.</p>
+                <div class="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                    <div id="loading-bar" class="h-2 bg-indigo-600 rounded-full transition-all duration-500" style="width: 28%"></div>
+                </div>
+                <div class="mt-4 flex justify-between text-[11px] font-medium text-slate-400">
+                    <span>Transcribe</span>
+                    <span>Extract Actions</span>
+                    <span>Format Doc</span>
+                </div>
+            </div>
+
+            <!-- VIEW 3: DUAL-PANE DOCUMENT STUDIO -->
+            <div id="view-studio" class="hidden h-full print-full">
+                <div class="flex flex-col xl:flex-row h-full print-full">
+
+                    <!-- LEFT CONTEXT & ACTION PANEL -->
+                    <aside class="no-print w-full xl:w-[340px] shrink-0 bg-white dark:bg-slate-900 border-b xl:border-b-0 xl:border-r border-slate-200/80 dark:border-slate-800 flex flex-col xl:h-full">
+                        <!-- Context Tabs -->
+                        <div class="grid grid-cols-3 border-b border-slate-200/80 dark:border-slate-800 text-xs font-semibold">
+                            <button type="button" data-ctx="actions" class="ctx-tab py-3 px-2 border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400 flex items-center justify-center gap-1.5">
+                                <i data-lucide="check-square" class="w-3.5 h-3.5"></i> Tasks
+                            </button>
+                            <button type="button" data-ctx="highlights" class="ctx-tab py-3 px-2 border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 flex items-center justify-center gap-1.5">
+                                <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i> Insights
+                            </button>
+                            <button type="button" data-ctx="transcript" class="ctx-tab py-3 px-2 border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 flex items-center justify-center gap-1.5">
+                                <i data-lucide="message-square" class="w-3.5 h-3.5"></i> Transcript
+                            </button>
+                        </div>
+
+                        <div class="flex-1 overflow-y-auto p-4 space-y-4">
+                            <!-- CTX PANEL 1: Action Items Manager -->
+                            <div id="ctx-actions" class="space-y-4">
+                                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60">
+                                    <div class="flex items-center justify-between text-xs mb-1.5">
+                                        <span class="font-semibold text-slate-700 dark:text-slate-200">Completion Progress</span>
+                                        <span id="task-progress-text" class="font-bold text-indigo-600 dark:text-indigo-400 tabular-nums">0 / 0</span>
+                                    </div>
+                                    <div class="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                                        <div id="task-progress-bar" class="h-1.5 bg-indigo-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+                                    </div>
+                                </div>
+
+                                <div id="task-list" class="space-y-2">
+                                    <!-- Dynamic interactive tasks -->
+                                </div>
+
+                                <button id="btn-add-task" type="button" class="w-full py-2 px-3 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 flex items-center justify-center gap-1.5 transition">
+                                    <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Task
+                                </button>
+                            </div>
+
+                            <!-- CTX PANEL 2: Key Metrics & Highlights -->
+                            <div id="ctx-highlights" class="hidden space-y-4">
+                                <div class="grid grid-cols-2 gap-2.5">
+                                    <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60">
+                                        <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Sentiment</div>
+                                        <div id="insight-sentiment" class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">Constructive</div>
+                                    </div>
+                                    <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60">
+                                        <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Duration</div>
+                                        <div id="insight-duration" class="mt-1 text-sm font-bold text-slate-800 dark:text-white">32 min</div>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Participants</div>
+                                    <div id="insight-participants" class="flex flex-wrap gap-1.5">
+                                        <!-- Dynamic participant chips -->
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Quick Jump</div>
+                                    <div class="space-y-1">
+                                        <a href="#sec-summary" class="block px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Executive Summary</a>
+                                        <a href="#sec-points" class="block px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Key Discussion Points</a>
+                                        <a href="#sec-decisions" class="block px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Decisions Made</a>
+                                        <a href="#sec-actions" class="block px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Action Items Table</a>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- CTX PANEL 3: Searchable Transcript -->
+                            <div id="ctx-transcript" class="hidden space-y-3">
+                                <div class="flex items-center gap-2">
+                                    <div class="relative flex-1">
+                                        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+                                        <input id="transcript-search" type="text" placeholder="Search transcript..."
+                                            class="w-full pl-8 pr-2.5 py-1.5 rounded-lg text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                                    </div>
+                                    <button id="btn-copy-transcript" type="button" class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-indigo-600 hover:bg-slate-50 dark:hover:bg-slate-800" title="Copy Transcript">
+                                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                </div>
+                                <div id="ctx-transcript-body" class="text-xs leading-relaxed text-slate-600 dark:text-slate-300 whitespace-pre-line bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-200/70 dark:border-slate-700/60">
+                                    <!-- Dynamic transcript -->
+                                </div>
+                            </div>
+                        </div>
+                    </aside>
+
+                    <!-- RIGHT/MAIN EDITABLE DOCUMENT CANVAS -->
+                    <div class="flex-1 overflow-y-auto px-4 sm:px-8 py-6 print-full">
+                        <!-- Sticky Mini Formatting Toolbar -->
+                        <div class="no-print max-w-[816px] mx-auto mb-4 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-sm px-3 py-2 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-10">
+                            <div class="flex items-center gap-1">
+                                <button type="button" data-cmd="bold" class="fmt-btn p-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800" title="Bold"><i data-lucide="bold" class="w-3.5 h-3.5"></i></button>
+                                <button type="button" data-cmd="italic" class="fmt-btn p-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800" title="Italic"><i data-lucide="italic" class="w-3.5 h-3.5"></i></button>
+                                <button type="button" data-cmd="insertUnorderedList" class="fmt-btn p-1.5 rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800" title="Bullet List"><i data-lucide="list" class="w-3.5 h-3.5"></i></button>
+                                <div class="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1"></div>
+                                <button id="btn-add-section" type="button" class="px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1">
+                                    <i data-lucide="plus" class="w-3 h-3"></i> Section
+                                </button>
+                                <button id="btn-print-preview" type="button" class="px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1" title="Print Preview">
+                                    <i data-lucide="printer" class="w-3 h-3"></i> Print
+                                </button>
+                                <div class="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-1"></div>
+                                <!-- Quick Translate / Bilingual Bar Toggle -->
+                                <button id="btn-open-translate-bar" type="button" class="px-2 py-1 rounded-md text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 flex items-center gap-1 transition">
+                                    <i data-lucide="languages" class="w-3 h-3"></i> Translate / Bilingual
+                                </button>
+                            </div>
+
+                            <!-- Accent Theme & Typography Controls -->
+                            <div class="flex items-center gap-2.5">
+                                <div class="flex items-center gap-1.5" title="Document Accent Color">
+                                    <button type="button" data-accent-pick="indigo" class="accent-dot w-4 h-4 rounded-full bg-indigo-600 ring-2 ring-offset-1 ring-indigo-600"></button>
+                                    <button type="button" data-accent-pick="slate" class="accent-dot w-4 h-4 rounded-full bg-slate-900"></button>
+                                    <button type="button" data-accent-pick="emerald" class="accent-dot w-4 h-4 rounded-full bg-emerald-600"></button>
+                                    <button type="button" data-accent-pick="rose" class="accent-dot w-4 h-4 rounded-full bg-rose-600"></button>
+                                </div>
+                                <div class="w-px h-4 bg-slate-200 dark:bg-slate-700"></div>
+                                <button id="btn-density-toggle" type="button" class="text-[11px] font-semibold text-slate-500 hover:text-slate-900 dark:hover:text-white" title="Toggle spacing density">
+                                    Normal
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- NEW: Inline Translate Current Note Bar (Document Studio) -->
+                        <div id="studio-translate-bar" class="no-print hidden max-w-[816px] mx-auto mb-4 bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/60 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                            <div class="flex flex-wrap items-center gap-2 text-xs">
+                                <span class="font-semibold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                                    <i data-lucide="globe" class="w-3.5 h-3.5"></i> Translate note to:
+                                </span>
+                                <select id="studio-target-lang" class="rounded-lg border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                                    <option value="English">English</option>
+                                    <option value="Mandarin Chinese (Simplified - 简体中文)">Mandarin Chinese (简体中文)</option>
+                                    <option value="Mandarin Chinese (Traditional - 繁體中文)">Mandarin Chinese (繁體中文)</option>
+                                    <option value="Spanish (Español)">Spanish (Español)</option>
+                                    <option value="French (Français)">French (Français)</option>
+                                    <option value="German (Deutsch)">German (Deutsch)</option>
+                                    <option value="Japanese (日本語)">Japanese (日本語)</option>
+                                    <option value="Korean (한국어)">Korean (한국어)</option>
+                                    <option value="Indonesian (Bahasa Indonesia)">Indonesian (Bahasa Indonesia)</option>
+                                    <option value="Arabic (العربية)">Arabic (العربية)</option>
+                                    <option value="Portuguese (Português)">Portuguese (Português)</option>
+                                    <option value="Hindi (हिन्दी)">Hindi (हिन्दी)</option>
+                                    <option value="Russian (Русский)">Russian (Русский)</option>
+                                    <option value="Italian (Italiano)">Italian (Italiano)</option>
+                                    <option value="Thai (ภาษาไทย)">Thai (ภาษาไทย)</option>
+                                    <option value="Vietnamese (Tiếng Việt)">Vietnamese (Tiếng Việt)</option>
+                                    <option value="__custom__">Other language...</option>
+                                </select>
+                                <input id="studio-target-custom" type="text" placeholder="Any language..." class="hidden w-32 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-xs focus:outline-none">
+                                <label class="inline-flex items-center gap-1.5 ml-1 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                                    <input id="studio-bilingual-check" type="checkbox" checked class="w-3.5 h-3.5 rounded text-indigo-600 focus:ring-indigo-500">
+                                    Bilingual Mode
+                                </label>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button id="btn-run-studio-translate" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+                                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Apply Translation
+                                </button>
+                                <button id="btn-close-translate-bar" type="button" class="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white" title="Close">
+                                    <i data-lucide="x" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- A4 Floating Document Paper -->
+                        <article id="printable-document" data-accent="indigo" class="document-paper bg-white text-slate-900 rounded-xl border border-slate-200/90 p-8 sm:p-12 md:p-14 max-w-[816px] mx-auto mb-10">
+                            <!-- Document Header -->
+                            <header class="border-b-2 doc-accent-border pb-6 mb-7">
+                                <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-widest mb-3">
+                                    <span id="doc-badge" class="doc-accent-text">EXECUTIVE SUMMARY</span>
+                                    <span class="text-slate-400">ECHONOTES PRO</span>
+                                </div>
+                                <h1 id="doc-title" contenteditable="true" class="editable-field font-display text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight leading-tight px-1 -mx-1">
+                                    Q4 Product Strategy &amp; Mobile Launch Sync
+                                </h1>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-5 pt-4 border-t border-slate-100 text-xs sm:text-sm">
+                                    <div>
+                                        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Date</span>
+                                        <span id="doc-date" contenteditable="true" class="editable-field block font-medium text-slate-700 px-1 -mx-1">December 20, 2026</span>
+                                    </div>
+                                    <div>
+                                        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Duration</span>
+                                        <span id="doc-duration" contenteditable="true" class="editable-field block font-medium text-slate-700 px-1 -mx-1">32 min</span>
+                                    </div>
+                                    <div>
+                                        <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Attendees</span>
+                                        <span id="doc-attendees" contenteditable="true" class="editable-field block font-medium text-slate-700 px-1 -mx-1">Sarah K., David L., Priya M.</span>
+                                    </div>
+                                </div>
+                            </header>
+
+                            <!-- Executive Summary -->
+                            <section id="sec-summary" class="mb-7 doc-accent-soft-bg rounded-xl p-5 border border-slate-200/60">
+                                <h2 class="font-display text-xs font-bold uppercase tracking-wider doc-accent-text mb-2 flex items-center gap-2">
+                                    Executive Summary
+                                </h2>
+                                <p id="doc-summary" contenteditable="true" class="editable-field text-slate-700 px-1 -mx-1"></p>
+                            </section>
+
+                            <!-- Key Discussion Points -->
+                            <section id="sec-points" class="mb-7">
+                                <h2 class="font-display text-xs font-bold uppercase tracking-wider text-slate-900 mb-3 flex items-center gap-2">
+                                    <span class="w-1.5 h-4 doc-accent-bg rounded-full inline-block"></span>
+                                    Key Discussion Points
+                                </h2>
+                                <div id="doc-points" contenteditable="true" class="editable-field space-y-4 text-slate-700 px-1 -mx-1"></div>
+                            </section>
+
+                            <!-- Decisions Made -->
+                            <section id="sec-decisions" class="mb-7">
+                                <h2 class="font-display text-xs font-bold uppercase tracking-wider text-slate-900 mb-2.5 flex items-center gap-2">
+                                    <span class="w-1.5 h-4 bg-emerald-600 rounded-full inline-block"></span>
+                                    Decisions Made
+                                </h2>
+                                <ul id="doc-decisions" contenteditable="true" class="editable-field list-disc list-inside space-y-1.5 text-slate-800 font-medium px-1 -mx-1"></ul>
+                            </section>
+
+                            <!-- Action Items Table -->
+                            <section id="sec-actions" class="mb-7">
+                                <h2 class="font-display text-xs font-bold uppercase tracking-wider text-slate-900 mb-3 flex items-center gap-2">
+                                    <span class="w-1.5 h-4 bg-amber-500 rounded-full inline-block"></span>
+                                    Action Items
+                                </h2>
+                                <div class="overflow-x-auto rounded-lg border border-slate-200">
+                                    <table class="w-full text-left border-collapse text-sm">
+                                        <thead>
+                                            <tr class="bg-slate-100 text-slate-600 text-[11px] uppercase tracking-wider font-bold">
+                                                <th class="py-2.5 px-3 border-b border-slate-200">Status</th>
+                                                <th class="py-2.5 px-3 border-b border-slate-200">Task</th>
+                                                <th class="py-2.5 px-3 border-b border-slate-200">Owner</th>
+                                                <th class="py-2.5 px-3 border-b border-slate-200">Due</th>
+                                                <th class="py-2.5 px-3 border-b border-slate-200">Priority</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="doc-actions-tbody" contenteditable="true" class="divide-y divide-slate-200 text-slate-700"></tbody>
+                                    </table>
+                                </div>
+                            </section>
+
+                            <!-- Custom Sections Container -->
+                            <div id="doc-custom-sections" class="space-y-6"></div>
+
+                            <!-- Footer -->
+                            <footer class="mt-10 pt-4 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-400">
+                                <span>Generated with EchoNotes Pro</span>
+                                <span id="doc-footer-date">December 20, 2026</span>
+                            </footer>
+                        </article>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Keyboard Shortcuts Modal -->
+    <div id="shortcuts-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-sm w-full p-5 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="font-display font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <i data-lucide="keyboard" class="w-4 h-4 text-indigo-500"></i> Keyboard Shortcuts
+                </h3>
+                <button id="btn-close-shortcuts" type="button" class="text-slate-400 hover:text-slate-700 dark:hover:text-white">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <div class="space-y-2.5 text-xs">
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-600 dark:text-slate-300">Export PDF</span>
+                    <kbd class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[11px]">Ctrl/Cmd + E</kbd>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-600 dark:text-slate-300">New Meeting Note</span>
+                    <kbd class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[11px]">Ctrl/Cmd + K</kbd>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-600 dark:text-slate-300">Toggle Dark Mode</span>
+                    <kbd class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono text-[11px]">Ctrl/Cmd + D</kbd>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BYOK Gemini API Settings Modal -->
+    <div id="settings-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl animate-fade-up">
+            <div class="flex items-start justify-between gap-3 mb-4">
+                <div>
+                    <h3 class="font-display font-bold text-base sm:text-lg text-slate-900 dark:text-white flex items-center gap-2">
+                        <i data-lucide="key-round" class="w-5 h-5 text-indigo-500"></i>
+                        Gemini API Settings
+                    </h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Bring Your Own Key (BYOK) for standalone hosting</p>
+                </div>
+                <button id="btn-close-settings" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition" aria-label="Close settings">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Prompt Banner (shown when auto-opened due to missing key) -->
+            <div id="settings-prompt-banner" class="hidden mb-4 p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/30 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2">
+                <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                <span id="settings-prompt-text">Please enter your Gemini API key to generate or translate meeting notes. You can also try the Instant Demo without a key.</span>
+            </div>
+
+            <!-- Privacy Note -->
+            <div class="mb-4 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 text-xs text-slate-600 dark:text-slate-300 leading-relaxed flex items-start gap-2.5">
+                <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5"></i>
+                <span>Your API key is stored <strong>locally only</strong> in this browser's <code class="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700 text-[11px]">localStorage</code> and is never sent anywhere except Google's Gemini API.</span>
+            </div>
+
+            <!-- API Key Input -->
+            <div class="space-y-4">
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="api-key-input" class="text-xs font-semibold text-slate-700 dark:text-slate-200">Gemini API Key</label>
+                        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1">
+                            Get free key at AI Studio
+                            <i data-lucide="external-link" class="w-3 h-3"></i>
+                        </a>
+                    </div>
+                    <div class="relative">
+                        <input id="api-key-input" type="password" autocomplete="off" spellcheck="false" placeholder="AIzaSy..."
+                            class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60 pl-3.5 pr-11 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+                        <button id="btn-toggle-key-vis" type="button" aria-label="Show or hide API key" class="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
+                            <i data-lucide="eye" class="w-4 h-4" id="icon-key-eye"></i>
+                            <i data-lucide="eye-off" class="w-4 h-4 hidden" id="icon-key-eye-off"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Model Selector -->
+                <div>
+                    <label for="api-model-select" class="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5">Gemini Model</label>
+                    <select id="api-model-select" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+                        <option value="gemini-2.5-flash" selected>gemini-2.5-flash (Recommended — Fast &amp; Free Tier)</option>
+                        <option value="gemini-2.5-pro">gemini-2.5-pro (Higher Reasoning)</option>
+                        <option value="gemini-2.0-flash">gemini-2.0-flash (Legacy Fast)</option>
+                    </select>
+                </div>
+
+                <!-- Test Feedback Area -->
+                <div id="api-test-feedback" class="hidden rounded-xl px-3 py-2.5 text-xs font-medium flex items-center gap-2"></div>
+
+                <!-- Action Buttons (Touch-Friendly) -->
+                <div class="grid grid-cols-3 gap-2 pt-1">
+                    <button id="btn-save-key" type="button" class="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition active:scale-[0.98]">
+                        Save Key
+                    </button>
+                    <button id="btn-test-key" type="button" class="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs sm:text-sm font-semibold shadow-sm transition active:scale-[0.98] flex items-center justify-center gap-1.5">
+                        <span id="test-key-label">Test Key</span>
+                    </button>
+                    <button id="btn-clear-key" type="button" class="py-2.5 px-3 rounded-xl bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold transition active:scale-[0.98]">
+                        Clear Key
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        lucide.createIcons();
+
+        // ==================== SAMPLE DATA ====================
+        const SAMPLE_MEETINGS = {
+            mandarin: {
+                id: 'sample-mandarin',
+                format: 'Bilingual Executive Summary',
+                language: 'Mandarin Chinese (简体中文) + English',
+                title: 'Q4 Product Launch & Supply Chain Sync / Q4 产品发布与供应链同步会议',
+                date: 'December 20, 2026',
+                duration: '28 min',
+                sentiment: 'Constructive',
+                attendees: '张伟 (Wei Z.), 李娜 (Na L.), 王强 (Qiang W.)',
+                summary: 'The team finalized the Q4 hardware launch timeline and supply chain contingencies. Shenzhen manufacturing is at 95% yield, with the first 10,000 units scheduled to ship by January 8. Marketing will prepare bilingual launch assets for APAC and North America.\n<span class="bilingual-orig"><span class="lang-pill-tag">中文</span>团队最终确定了Q4硬件发布时间表及供应链应急方案。深圳工厂目前良率达95%，首批10,000台设备计划于1月8日前发货。市场部将为亚太和北美市场准备双语发布素材。</span>',
+                discussionPoints: [
+                    {
+                        topic: '1. Manufacturing Yield & Shipment / 制造良率与发货',
+                        bullets: [
+                            'Shenzhen factory achieved 95% assembly yield; final QC batch completes January 3.<span class="bilingual-orig"><span class="lang-pill-tag">中文</span>深圳工厂组装良率已达95%，最后一批质检将于1月3日完成。</span>',
+                            'Backup supplier in Suzhou approved for battery enclosures to mitigate holiday delays.<span class="bilingual-orig"><span class="lang-pill-tag">中文</span>已批准苏州备用供应商负责电池外壳，以降低节假日延误风险。</span>'
+                        ]
+                    },
+                    {
+                        topic: '2. Bilingual Marketing & Localization / 双语市场与本地化',
+                        bullets: [
+                            'Packaging and quick-start guide will include Simplified Chinese and English.<span class="bilingual-orig"><span class="lang-pill-tag">中文</span>产品包装与快速入门指南将采用简体中文与英文双语印刷。</span>'
+                        ]
+                    }
+                ],
+                decisions: [
+                    'Confirmed January 8 shipment date for the first 10,000 units. / 确认首批10,000台设备于1月8日发货。',
+                    'Approved Suzhou backup supplier contract for Q1 capacity. / 批准苏州备用供应商Q1产能合同。'
+                ],
+                actionItems: [
+                    { task: 'Sign Suzhou backup supplier agreement / 签署苏州备用供应商协议', owner: '王强 (Qiang W.)', dueDate: 'Dec 28', priority: 'High', done: false },
+                    { task: 'Deliver bilingual packaging proofs / 提交双语包装校样', owner: '李娜 (Na L.)', dueDate: 'Dec 30', priority: 'Medium', done: true },
+                    { task: 'Confirm customs clearance schedule / 确认清关时间表', owner: '张伟 (Wei Z.)', dueDate: 'Jan 3', priority: 'High', done: false }
+                ],
+                transcript: `张伟：大家好，今天我们主要确认Q4新产品的发布和供应链进度。李娜，深圳那边的良率怎么样？\n\n李娜：目前组装良率已经达到95%，最后一批质检会在1月3日完成。首批一万台预计1月8日发货。\n\n王强：为了防止春节前物流延误，我建议把苏州的备用供应商也签下来，负责电池外壳。\n\n张伟：同意。另外市场部要确保包装和说明书提供中英双语版本，同时覆盖亚太和北美客户。`
+            },
+            product: {
+                id: 'sample-product',
+                format: 'Executive Summary',
+                title: 'Q4 Product Strategy & Mobile Launch Sync',
+                date: 'December 20, 2026',
+                duration: '32 min',
+                sentiment: 'Constructive',
+                attendees: 'Sarah K., David L., Priya M.',
+                summary: 'The team aligned on the final rollout plan for the Q4 mobile app launch. Core engineering work is complete, with beta testing scheduled for January 10. Marketing will shift 20% of its Q4 budget toward short-form demo videos while engineering resolves an iOS push notification delay.',
+                discussionPoints: [
+                    {
+                        topic: '1. Engineering Readiness & Beta Timeline',
+                        bullets: [
+                            'Core iOS and Android builds passed internal smoke tests.',
+                            'One intermittent bug affects push notification delivery on iOS 18 when backgrounded.',
+                            'Beta cohort includes 150 enterprise accounts starting January 10.'
+                        ]
+                    },
+                    {
+                        topic: '2. Onboarding & Activation Flow',
+                        bullets: [
+                            'First-time user walkthrough trimmed from 5 screens down to 2 high-impact steps.',
+                            'Sample note template pre-loaded so users can test PDF exports immediately.'
+                        ]
+                    }
+                ],
+                decisions: [
+                    'Approved January 10 closed beta launch date.',
+                    'Reallocated 20% of Q4 paid search budget to short-form social video demos.',
+                    'Standardized onboarding flow to two screens with an interactive sample.'
+                ],
+                actionItems: [
+                    { task: 'Resolve iOS background push notification latency', owner: 'David L.', dueDate: 'Jan 4', priority: 'High', done: false },
+                    { task: 'Finalize Product Hunt launch page & demo GIFs', owner: 'Priya M.', dueDate: 'Jan 12', priority: 'Medium', done: true },
+                    { task: 'Send beta invites to 150 pilot accounts', owner: 'Sarah K.', dueDate: 'Jan 9', priority: 'High', done: false }
+                ],
+                transcript: `Sarah K.: Thanks everyone for joining our Q4 sync. Let's check readiness for the mobile launch.\n\nDavid L.: Both iOS and Android builds are solid. The only open issue is a slight delay in push notifications on iOS in the background. I'll merge a fix by Jan 4.\n\nPriya M.: Early ad tests showed short-form videos beat static ads by 2x. I'd like to shift 20% of our search budget into video.\n\nSarah K.: Approved! Let's also trim onboarding down to two screens.`
+            },
+            client: {
+                id: 'sample-client',
+                format: 'Client Recap',
+                title: 'Acme Corp — Enterprise Discovery Call',
+                date: 'December 18, 2026',
+                duration: '45 min',
+                sentiment: 'Positive',
+                attendees: 'Alex R., Elena V. (Acme), Marcus T. (Acme)',
+                summary: 'Acme Corp is looking to standardize meeting documentation across 120 sales reps. They prioritized SSO security, automated CRM follow-up summaries, and branded PDF exports. A 2-week security review and pilot kickoff are scheduled.',
+                discussionPoints: [
+                    {
+                        topic: '1. Current Workflow Bottlenecks',
+                        bullets: [
+                            'Sales reps spend ~4 hours/week manually cleaning up call notes.',
+                            'Inconsistent formatting makes executive deal reviews difficult.'
+                        ]
+                    },
+                    {
+                        topic: '2. Security & Export Requirements',
+                        bullets: [
+                            'Requires SOC 2 Type II report and SAML SSO.',
+                            'Branded PDF and Word exports are mandatory for client-facing recaps.'
+                        ]
+                    }
+                ],
+                decisions: [
+                    'Move forward to a 2-week pilot with 15 enterprise sales reps.',
+                    'Share SOC 2 compliance package before Friday.'
+                ],
+                actionItems: [
+                    { task: 'Send SOC 2 Type II package & DPA', owner: 'Alex R.', dueDate: 'Dec 22', priority: 'High', done: false },
+                    { task: 'Provide list of 15 pilot users', owner: 'Elena V.', dueDate: 'Dec 23', priority: 'Medium', done: false }
+                ],
+                transcript: `Elena V.: Our biggest pain is consistency. Every rep sends recap emails differently.\n\nAlex R.: With EchoNotes Pro, everyone uses the Client Recap template and exports a branded PDF in one click.\n\nMarcus T.: That works for us. Send over the SOC 2 docs and we'll kick off the pilot.`
+            },
+            standup: {
+                id: 'sample-standup',
+                format: 'Action-Focused',
+                title: 'Weekly Engineering & Design Standup',
+                date: 'December 16, 2026',
+                duration: '15 min',
+                sentiment: 'Focused',
+                attendees: 'Nina P., Kevin C., Omar H.',
+                summary: 'Quick alignment on sprint 14 deliverables. API latency dropped 35% after caching updates. Design completed dark mode contrast fixes across the dashboard.',
+                discussionPoints: [
+                    {
+                        topic: '1. Sprint 14 Progress',
+                        bullets: [
+                            'Caching layer deployed; p95 latency improved by 35%.',
+                            'Dark mode contrast review completed for modals and tables.'
+                        ]
+                    }
+                ],
+                decisions: [
+                    'Freeze feature merges on Wednesday at 5 PM for release QA.'
+                ],
+                actionItems: [
+                    { task: 'Run regression suite on Word (.doc) exporter', owner: 'Omar H.', dueDate: 'Dec 17', priority: 'High', done: true },
+                    { task: 'Publish updated Figma tokens', owner: 'Nina P.', dueDate: 'Dec 18', priority: 'Low', done: false }
+                ],
+                transcript: `Kevin C.: Caching shipped yesterday and p95 latency dropped 35%.\n\nNina P.: Dark mode contrast passes are done. I'll publish tokens tomorrow.\n\nOmar H.: I'm running the regression suite on exports before the Wednesday freeze.`
+            }
+        };
+
+        // ==================== STATE & STORAGE ====================
+        const STORAGE_KEY = 'echonotes_pro_notes_v1';
+        const API_KEY_STORAGE = 'echonotes_pro_gemini_api_key';
+        const API_MODEL_STORAGE = 'echonotes_pro_gemini_model';
+        let notes = [];
+        let activeNote = null;
+        let currentInputMode = 'record';
+        let selectedTemplate = 'Executive Summary';
+        let selectedTone = 'Balanced';
+        let densityMode = 0; // 0: Normal, 1: Compact, 2: Spacious
+
+        // Audio Recording State
+        let audioBlob = null;
+        let audioMimeType = 'audio/webm';
+        let audioDurationText = 'Unknown';
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let timerInterval = null;
+        let elapsedSeconds = 0;
+        let isPaused = false;
+        let audioContext = null;
+        let analyser = null;
+        let animationFrameId = null;
+        let activeStream = null;
+
+        function loadNotesFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    notes = JSON.parse(raw);
+                } else {
+                    notes = [
+                        JSON.parse(JSON.stringify(SAMPLE_MEETINGS.mandarin)),
+                        JSON.parse(JSON.stringify(SAMPLE_MEETINGS.product)),
+                        JSON.parse(JSON.stringify(SAMPLE_MEETINGS.client)),
+                        JSON.parse(JSON.stringify(SAMPLE_MEETINGS.standup))
+                    ];
+                    saveNotesToStorage();
+                }
+            } catch (e) {
+                notes = [JSON.parse(JSON.stringify(SAMPLE_MEETINGS.product))];
+            }
+        }
+
+        function saveNotesToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+            } catch (e) {}
+            updateSidebarStats();
+        }
+
+        // ==================== BYOK API KEY MANAGEMENT ====================
+        function getSavedApiKey() {
+            try {
+                return (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+            } catch (e) {
+                return '';
+            }
+        }
+
+        function getSavedModel() {
+            try {
+                return localStorage.getItem(API_MODEL_STORAGE) || 'gemini-2.5-flash';
+            } catch (e) {
+                return 'gemini-2.5-flash';
+            }
+        }
+
+        function updateApiStatusDots() {
+            const hasKey = Boolean(getSavedApiKey());
+            const dots = [document.getElementById('header-api-dot'), document.getElementById('sidebar-api-dot')];
+            dots.forEach(dot => {
+                if (!dot) return;
+                dot.className = hasKey
+                    ? 'w-2 h-2 rounded-full bg-emerald-500 shrink-0'
+                    : 'w-2 h-2 rounded-full bg-amber-500 shrink-0';
+                dot.title = hasKey ? 'Gemini API key saved' : 'No API key set — tap to configure';
+            });
+        }
+
+        function openSettingsModal(promptMessage = '') {
+            const modal = document.getElementById('settings-modal');
+            const banner = document.getElementById('settings-prompt-banner');
+            const promptText = document.getElementById('settings-prompt-text');
+            const feedback = document.getElementById('api-test-feedback');
+            document.getElementById('api-key-input').value = getSavedApiKey();
+            document.getElementById('api-model-select').value = getSavedModel();
+            feedback.classList.add('hidden');
+            if (promptMessage) {
+                promptText.textContent = promptMessage;
+                banner.classList.remove('hidden');
+            } else {
+                banner.classList.add('hidden');
+            }
+            modal.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settings-modal').classList.add('hidden');
+        }
+
+        function showApiTestFeedback(message, isSuccess) {
+            const el = document.getElementById('api-test-feedback');
+            el.className = isSuccess
+                ? 'rounded-xl px-3 py-2.5 text-xs font-medium flex items-center gap-2 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30'
+                : 'rounded-xl px-3 py-2.5 text-xs font-medium flex items-center gap-2 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-500/30';
+            el.textContent = message;
+            el.classList.remove('hidden');
+        }
+
+        // ==================== TOAST ====================
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            const styles = {
+                info: 'bg-slate-900 text-white dark:bg-white dark:text-slate-900',
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white'
+            };
+            el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+            el.textContent = msg;
+            container.appendChild(el);
+            requestAnimationFrame(() => el.classList.remove('translate-y-2', 'opacity-0'));
+            setTimeout(() => {
+                el.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => el.remove(), 300);
+            }, 3000);
+        }
+
+        // ==================== SIDEBAR & NAVIGATION ====================
+        const sidebar = document.getElementById('sidebar');
+        const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+
+        function toggleSidebar() {
+            const isMobile = window.innerWidth < 1024;
+            if (isMobile) {
+                sidebar.classList.toggle('-translate-x-full');
+                sidebarBackdrop.classList.toggle('hidden');
+            } else {
+                sidebar.classList.toggle('lg:hidden');
+            }
+        }
+        document.getElementById('btn-sidebar-toggle').addEventListener('click', toggleSidebar);
+        document.getElementById('btn-sidebar-close').addEventListener('click', toggleSidebar);
+        sidebarBackdrop.addEventListener('click', toggleSidebar);
+
+        function renderSidebarNotes() {
+            const list = document.getElementById('recent-notes-list');
+            document.getElementById('notes-count-badge').textContent = notes.length;
+            if (!notes.length) {
+                list.innerHTML = `<p class="text-xs text-slate-400 px-2 py-4 text-center">No saved notes yet.</p>`;
+                return;
+            }
+            list.innerHTML = notes.map(n => {
+                const isActive = activeNote && activeNote.id === n.id;
+                return `
+                <div class="group flex items-center gap-1 rounded-lg px-2 py-2 cursor-pointer transition ${isActive ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'hover:bg-slate-100 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-300'}" data-note-id="${n.id}">
+                    <i data-lucide="file-text" class="w-3.5 h-3.5 shrink-0 ${isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'}"></i>
+                    <div class="flex-1 min-w-0">
+                        <div class="text-xs font-medium truncate">${n.title}</div>
+                        <div class="text-[10px] text-slate-400 truncate">${n.date} · ${n.format}</div>
+                    </div>
+                    <button type="button" data-delete-id="${n.id}" class="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-500/20 text-slate-400 hover:text-rose-600 transition" title="Delete note">
+                        <i data-lucide="trash-2" class="w-3 h-3"></i>
+                    </button>
+                </div>`;
+            }).join('');
+
+            list.querySelectorAll('[data-note-id]').forEach(row => {
+                row.addEventListener('click', (e) => {
+                    if (e.target.closest('[data-delete-id]')) return;
+                    const found = notes.find(n => n.id === row.dataset.noteId);
+                    if (found) {
+                        openNoteInStudio(found);
+                        if (window.innerWidth < 1024) toggleSidebar();
+                    }
+                });
+            });
+
+            list.querySelectorAll('[data-delete-id]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const id = btn.dataset.deleteId;
+                    notes = notes.filter(n => n.id !== id);
+                    saveNotesToStorage();
+                    if (activeNote && activeNote.id === id) {
+                        activeNote = null;
+                        showView('input');
+                    }
+                    renderSidebarNotes();
+                    showToast('Note deleted', 'info');
+                });
+            });
+            lucide.createIcons();
+        }
+
+        function updateSidebarStats() {
+            document.getElementById('stat-total-notes').textContent = notes.length;
+            const openTasks = notes.reduce((sum, n) => sum + (n.actionItems || []).filter(t => !t.done).length, 0);
+            document.getElementById('stat-open-tasks').textContent = openTasks;
+        }
+
+        // ==================== VIEW SWITCHING ====================
+        const viewInput = document.getElementById('view-input');
+        const viewLoading = document.getElementById('view-loading');
+        const viewStudio = document.getElementById('view-studio');
+        const btnToggleView = document.getElementById('btn-toggle-view');
+        const headerTitleInput = document.getElementById('header-title-input');
+
+        function showView(name) {
+            viewInput.classList.add('hidden');
+            viewLoading.classList.add('hidden');
+            viewStudio.classList.add('hidden');
+            if (name === 'input') {
+                viewInput.classList.remove('hidden');
+                btnToggleView.classList.add('hidden');
+                headerTitleInput.value = 'New Meeting Note';
+            } else if (name === 'loading') {
+                viewLoading.classList.remove('hidden');
+                btnToggleView.classList.add('hidden');
+            } else if (name === 'studio') {
+                viewStudio.classList.remove('hidden');
+                btnToggleView.classList.remove('hidden');
+            }
+        }
+
+        document.getElementById('btn-new-note').addEventListener('click', () => {
+            activeNote = null;
+            renderSidebarNotes();
+            showView('input');
+            if (window.innerWidth < 1024) toggleSidebar();
+        });
+        btnToggleView.addEventListener('click', () => showView('input'));
+
+        // Theme toggle
+        document.getElementById('theme-toggle').addEventListener('click', () => {
+            document.documentElement.classList.toggle('dark');
+        });
+
+        // ==================== INPUT STUDIO TABS & PILLS ====================
+        const tabRecord = document.getElementById('tab-record');
+        const tabUpload = document.getElementById('tab-upload');
+        const tabPaste = document.getElementById('tab-paste');
+        const panelRecord = document.getElementById('panel-record');
+        let selectedTemplate = 'Executive Summary';
+        let selectedTone = 'Balanced';
+        let outputMode = 'monolingual'; // 'monolingual' | 'bilingual'
+        let densityMode = 0; // 0: Normal, 1: Compact, 2: Spacious
+
+        // Language selectors helper
+        function getSelectedSourceLang() {
+            const val = document.getElementById('source-lang-select').value;
+            if (val === '__custom__') return document.getElementById('source-lang-custom').value.trim() || 'Auto-Detect';
+            return val;
+        }
+        function getSelectedTargetLang() {
+            const val = document.getElementById('target-lang-select').value;
+            if (val === '__custom__') return document.getElementById('target-lang-custom').value.trim() || 'English';
+            return val;
+        }
+        function isRtlLanguage(lang) {
+            return /arabic|hebrew|persian|farsi|urdu|العربية/i.test(lang || '');
+        }
+
+        // Bind custom language inputs
+        document.getElementById('source-lang-select').addEventListener('change', (e) => {
+            document.getElementById('source-lang-custom').classList.toggle('hidden', e.target.value !== '__custom__');
+        });
+        document.getElementById('target-lang-select').addEventListener('change', (e) => {
+            document.getElementById('target-lang-custom').classList.toggle('hidden', e.target.value !== '__custom__');
+        });
+        document.getElementById('studio-target-lang').addEventListener('change', (e) => {
+            document.getElementById('studio-target-custom').classList.toggle('hidden', e.target.value !== '__custom__');
+        });
+
+        // Output Mode segmented control
+        document.querySelectorAll('.outmode-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.outmode-btn').forEach(b => {
+                    b.className = 'outmode-btn py-1.5 px-2 rounded-md text-[11px] font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+                });
+                btn.className = 'outmode-btn active py-1.5 px-2 rounded-md text-[11px] font-semibold bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm transition';
+                outputMode = btn.dataset.outmode;
+            });
+        });
+
+        document.querySelectorAll('.tone-pill').forEach(pill => {
+            pill.addEventListener('click', () => {
+                document.querySelectorAll('.tone-pill').forEach(p => {
+                    p.className = 'tone-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-slate-300 transition';
+                });
+                pill.className = 'tone-pill active px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white dark:bg-indigo-600 transition';
+                selectedTone = pill.dataset.value;
+            });
+        });
+
+        // Paste Transcript Controls
+        const pasteTextarea = document.getElementById('paste-textarea');
+        const pasteWordCount = document.getElementById('paste-word-count');
+        pasteTextarea.addEventListener('input', () => {
+            const words = pasteTextarea.value.trim() ? pasteTextarea.value.trim().split(/\s+/).length : 0;
+            pasteWordCount.textContent = `${words} word${words === 1 ? '' : 's'}`;
+            updateGenerateButton();
+        });
+        document.getElementById('btn-paste-clear').addEventListener('click', () => {
+            pasteTextarea.value = '';
+            pasteWordCount.textContent = '0 words';
+            updateGenerateButton();
+        });
+        document.querySelectorAll('.sample-chip').forEach(chip => {
+            chip.addEventListener('click', () => {
+                const s = SAMPLE_MEETINGS[chip.dataset.sampleKey];
+                if (!s) return;
+                pasteTextarea.value = s.transcript;
+                pasteTextarea.dispatchEvent(new Event('input'));
+                showToast(`Loaded "${s.title}" transcript`, 'success');
+            });
+        });
+
+        // ==================== LIVE RECORDER ====================
+        const btnRecStart = document.getElementById('btn-rec-start');
+        const btnRecPause = document.getElementById('btn-rec-pause');
+        const btnRecStop = document.getElementById('btn-rec-stop');
+        const iconPause = document.getElementById('icon-pause');
+        const iconResume = document.getElementById('icon-resume');
+        const recTimer = document.getElementById('rec-timer');
+        const recStatusDot = document.getElementById('rec-status-dot');
+        const recStatusText = document.getElementById('rec-status-text');
+        const recPreviewBox = document.getElementById('rec-preview-box');
+        const recAudioPlayer = document.getElementById('rec-audio-player');
+        const waveformCanvas = document.getElementById('waveform-canvas');
+        const waveformPlaceholder = document.getElementById('waveform-placeholder');
+
+        function formatTime(sec) {
+            return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+        }
+
+        function startWaveform(stream) {
+            waveformPlaceholder.classList.add('hidden');
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const source = audioContext.createMediaStreamSource(stream);
+            analyser = audioContext.createAnalyser();
+            analyser.fftSize = 64;
+            source.connect(analyser);
+            const ctx = waveformCanvas.getContext('2d');
+            const dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+            function draw() {
+                animationFrameId = requestAnimationFrame(draw);
+                const dpr = window.devicePixelRatio || 1;
+                const rect = waveformCanvas.getBoundingClientRect();
+                waveformCanvas.width = rect.width * dpr;
+                waveformCanvas.height = rect.height * dpr;
+                ctx.scale(dpr, dpr);
+                analyser.getByteFrequencyData(dataArray);
+                ctx.clearRect(0, 0, rect.width, rect.height);
+                const barWidth = (rect.width / dataArray.length) * 1.3;
+                let x = 0;
+                const centerY = rect.height / 2;
+                for (let i = 0; i < dataArray.length; i++) {
+                    const val = isPaused ? 4 : Math.max(4, (dataArray[i] / 255) * rect.height * 0.78);
+                    ctx.fillStyle = isPaused ? '#f59e0b' : '#4f46e5';
+                    ctx.beginPath();
+                    ctx.roundRect(x, centerY - val / 2, Math.max(2, barWidth - 3), val, 4);
+                    ctx.fill();
+                    x += barWidth;
+                }
+            }
+            draw();
+        }
+
+        function stopWaveform() {
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            if (audioContext && audioContext.state !== 'closed') audioContext.close();
+            waveformCanvas.getContext('2d').clearRect(0, 0, waveformCanvas.width, waveformCanvas.height);
+            waveformPlaceholder.classList.remove('hidden');
+        }
+
+        btnRecStart.addEventListener('click', async () => {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                activeStream = stream;
+                audioChunks = [];
+                elapsedSeconds = 0;
+                isPaused = false;
+                recTimer.textContent = '00:00';
+                mediaRecorder = new MediaRecorder(stream);
+                audioMimeType = mediaRecorder.mimeType || 'audio/webm';
+                mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+                mediaRecorder.onstop = () => {
+                    audioBlob = new Blob(audioChunks, { type: audioMimeType });
+                    recAudioPlayer.src = URL.createObjectURL(audioBlob);
+                    audioDurationText = `${Math.max(1, Math.round(elapsedSeconds / 60))} min (${formatTime(elapsedSeconds)})`;
+                    recPreviewBox.classList.remove('hidden');
+                    updateGenerateButton();
+                    stopWaveform();
+                    if (activeStream) activeStream.getTracks().forEach(t => t.stop());
+                };
+                mediaRecorder.start();
+                startWaveform(stream);
+                timerInterval = setInterval(() => {
+                    if (!isPaused) { elapsedSeconds++; recTimer.textContent = formatTime(elapsedSeconds); }
+                }, 1000);
+                btnRecStart.classList.add('recording-pulse', 'bg-rose-600', 'hover:bg-rose-700');
+                btnRecStart.classList.remove('bg-indigo-600', 'hover:bg-indigo-700');
+                btnRecPause.classList.remove('hidden');
+                btnRecStop.classList.remove('hidden');
+                recStatusDot.className = 'w-2 h-2 rounded-full bg-rose-500 animate-pulse';
+                recStatusText.textContent = 'Recording Live...';
+                recStatusText.className = 'text-[11px] font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400';
+            } catch (e) {
+                showToast('Microphone access unavailable. Use Upload or Paste Transcript.', 'error');
+            }
+        });
+
+        btnRecPause.addEventListener('click', () => {
+            if (!mediaRecorder) return;
+            isPaused = !isPaused;
+            if (isPaused) { mediaRecorder.pause(); iconPause.classList.add('hidden'); iconResume.classList.remove('hidden'); recStatusText.textContent = 'Paused'; }
+            else { mediaRecorder.resume(); iconPause.classList.remove('hidden'); iconResume.classList.add('hidden'); recStatusText.textContent = 'Recording Live...'; }
+        });
+
+        btnRecStop.addEventListener('click', () => {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+            clearInterval(timerInterval);
+            btnRecStart.classList.remove('recording-pulse', 'bg-rose-600', 'hover:bg-rose-700');
+            btnRecStart.classList.add('bg-indigo-600', 'hover:bg-indigo-700');
+            btnRecPause.classList.add('hidden');
+            btnRecStop.classList.add('hidden');
+            recStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+            recStatusText.textContent = 'Recording Saved';
+            recStatusText.className = 'text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400';
+        });
+
+        document.getElementById('btn-rec-clear').addEventListener('click', () => {
+            audioBlob = null;
+            recAudioPlayer.src = '';
+            recPreviewBox.classList.add('hidden');
+            recTimer.textContent = '00:00';
+            updateGenerateButton();
+        });
+
+        // ==================== UPLOAD AUDIO ====================
+        const dropZone = document.getElementById('drop-zone');
+        const audioFileInput = document.getElementById('audio-file-input');
+        dropZone.addEventListener('click', () => audioFileInput.click());
+        dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('border-indigo-500'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-indigo-500'));
+        dropZone.addEventListener('drop', e => {
+            e.preventDefault();
+            dropZone.classList.remove('border-indigo-500');
+            if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+        });
+        audioFileInput.addEventListener('change', e => { if (e.target.files.length) handleFile(e.target.files[0]); });
+
+        function handleFile(file) {
+            audioBlob = file;
+            audioMimeType = file.type || 'audio/mp3';
+            document.getElementById('upload-file-name').textContent = file.name;
+            document.getElementById('upload-file-size').textContent = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+            const player = document.getElementById('upload-audio-player');
+            player.src = URL.createObjectURL(file);
+            player.onloadedmetadata = () => {
+                if (isFinite(player.duration)) audioDurationText = `${Math.max(1, Math.round(player.duration / 60))} min`;
+            };
+            document.getElementById('upload-preview-box').classList.remove('hidden');
+            updateGenerateButton();
+            showToast(`Loaded "${file.name}"`, 'success');
+        }
+        document.getElementById('btn-upload-clear').addEventListener('click', () => {
+            audioBlob = null;
+            audioFileInput.value = '';
+            document.getElementById('upload-preview-box').classList.add('hidden');
+            updateGenerateButton();
+        });
+
+        // ==================== DOCUMENT STUDIO RENDERING ====================
+        function openNoteInStudio(note) {
+            activeNote = note;
+            const paper = document.getElementById('printable-document');
+            paper.setAttribute('dir', isRtlLanguage(note.language || getSelectedTargetLang()) ? 'rtl' : 'ltr');
+
+            headerTitleInput.value = note.title;
+            document.getElementById('doc-badge').textContent = (note.format || 'Executive Summary').toUpperCase();
+            document.getElementById('doc-title').textContent = note.title;
+            document.getElementById('doc-date').textContent = note.date;
+            document.getElementById('doc-footer-date').textContent = note.date;
+            document.getElementById('doc-duration').textContent = note.duration || '—';
+            document.getElementById('doc-attendees').textContent = note.attendees || 'Team';
+            document.getElementById('doc-summary').innerHTML = (note.summary || '').replace(/\n/g, '<br>');
+
+            document.getElementById('doc-points').innerHTML = (note.discussionPoints || []).map(g => `
+                <div>
+                    <h3 class="font-semibold text-slate-900 mb-1">${g.topic}</h3>
+                    <ul class="list-disc list-inside space-y-1.5 text-slate-700 pl-1">
+                        ${(g.bullets || []).map(b => `<li>${b}</li>`).join('')}
+                    </ul>
+                </div>`).join('');
+
+            document.getElementById('doc-decisions').innerHTML = (note.decisions || []).map(d => `<li>${d}</li>`).join('');
+            document.getElementById('insight-sentiment').textContent = note.sentiment || 'Neutral';
+            document.getElementById('insight-duration').textContent = note.duration || '—';
+
+            const parts = (note.attendees || '').split(',').map(s => s.trim()).filter(Boolean);
+            document.getElementById('insight-participants').innerHTML = parts.map(p =>
+                `<span class="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200/70 dark:border-slate-700">${p}</span>`
+            ).join('');
+
+            document.getElementById('ctx-transcript-body').textContent = note.transcript || 'No transcript available.';
+            renderActionItems();
+            renderSidebarNotes();
+            showView('studio');
+            lucide.createIcons();
+        }
+
+        function renderActionItems() {
+            if (!activeNote) return;
+            const items = activeNote.actionItems || [];
+            const doneCount = items.filter(t => t.done).length;
+            const pct = items.length ? Math.round((doneCount / items.length) * 100) : 0;
+            document.getElementById('task-progress-text').textContent = `${doneCount} / ${items.length}`;
+            document.getElementById('task-progress-bar').style.width = `${pct}%`;
+
+            const badge = p => {
+                const l = (p || '').toLowerCase();
+                if (l.includes('high')) return 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300';
+                if (l.includes('low')) return 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300';
+                return 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300';
+            };
+
+            // Context Panel Interactive Checklist
+            const listEl = document.getElementById('task-list');
+            listEl.innerHTML = items.map((t, idx) => `
+                <div class="p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-white dark:bg-slate-800/40 flex items-start gap-2.5 transition ${t.done ? 'opacity-65' : ''}">
+                    <input type="checkbox" data-task-idx="${idx}" ${t.done ? 'checked' : ''} class="mt-0.5 w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                    <div class="flex-1 min-w-0">
+                        <div class="text-xs font-medium text-slate-800 dark:text-slate-100 ${t.done ? 'line-through text-slate-400' : ''}">${t.task}</div>
+                        <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                            <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-[10px] font-medium text-slate-600 dark:text-slate-300">${t.owner}</span>
+                            <span class="text-[10px] text-slate-400">${t.dueDate}</span>
+                            <span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${badge(t.priority)}">${t.priority}</span>
+                        </div>
+                    </div>
+                </div>`).join('');
+
+            listEl.querySelectorAll('[data-task-idx]').forEach(cb => {
+                cb.addEventListener('change', () => {
+                    const i = parseInt(cb.dataset.taskIdx, 10);
+                    activeNote.actionItems[i].done = cb.checked;
+                    saveNotesToStorage();
+                    renderActionItems();
+                    triggerAutoSaveBadge();
+                });
+            });
+
+            // Sync Document Table
+            document.getElementById('doc-actions-tbody').innerHTML = items.map(t => `
+                <tr>
+                    <td class="py-2 px-3 text-xs font-semibold ${t.done ? 'text-emerald-600' : 'text-slate-400'}">${t.done ? '✓ Done' : '○ Open'}</td>
+                    <td class="py-2 px-3 font-medium text-slate-800 ${t.done ? 'line-through text-slate-400' : ''}">${t.task}</td>
+                    <td class="py-2 px-3">${t.owner}</td>
+                    <td class="py-2 px-3 whitespace-nowrap">${t.dueDate}</td>
+                    <td class="py-2 px-3"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${badge(t.priority)}">${t.priority}</span></td>
+                </tr>`).join('');
+            updateSidebarStats();
+        }
+
+        document.getElementById('btn-add-task').addEventListener('click', () => {
+            if (!activeNote) return;
+            activeNote.actionItems.push({ task: 'New follow-up task', owner: 'Unassigned', dueDate: 'TBD', priority: 'Medium', done: false });
+            saveNotesToStorage();
+            renderActionItems();
+            showToast('Task added to checklist & document', 'success');
+        });
+
+        // Auto-save indicator
+        function triggerAutoSaveBadge() {
+            const pill = document.getElementById('save-status-pill');
+            pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span> Saving...`;
+            setTimeout(() => {
+                pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Saved`;
+            }, 500);
+        }
+
+        headerTitleInput.addEventListener('input', () => {
+            if (!activeNote) return;
+            activeNote.title = headerTitleInput.value;
+            document.getElementById('doc-title').textContent = headerTitleInput.value;
+            saveNotesToStorage();
+            renderSidebarNotes();
+            triggerAutoSaveBadge();
+        });
+
+        document.getElementById('doc-title').addEventListener('input', (e) => {
+            if (!activeNote) return;
+            activeNote.title = e.target.textContent;
+            headerTitleInput.value = e.target.textContent;
+            saveNotesToStorage();
+            renderSidebarNotes();
+            triggerAutoSaveBadge();
+        });
+
+        // Context Panel Tabs
+        document.querySelectorAll('.ctx-tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('.ctx-tab').forEach(t => {
+                    t.className = 'ctx-tab py-3 px-2 border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 flex items-center justify-center gap-1.5';
+                });
+                tab.className = 'ctx-tab py-3 px-2 border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400 flex items-center justify-center gap-1.5';
+                ['actions', 'highlights', 'transcript'].forEach(k => {
+                    document.getElementById(`ctx-${k}`).classList.toggle('hidden', k !== tab.dataset.ctx);
+                });
+            });
+        });
+
+        // Searchable Transcript
+        document.getElementById('transcript-search').addEventListener('input', (e) => {
+            if (!activeNote) return;
+        // ==================== AI GENERATION & TRANSLATION ====================
+        function setLoading(step) {
+            const steps = [
+                { t: 'Transcribing & detecting language...', s: 'Processing speech, CJK/Unicode characters, and speakers.', p: '30%' },
+                { t: 'Translating & extracting action items...', s: 'Building structured decisions, owners, and bilingual pairings.', p: '66%' },
+                { t: 'Formatting executive layout...', s: 'Polishing structure for PDF & Word export.', p: '94%' }
+            ];
+            const x = steps[step] || steps[0];
+            document.getElementById('loading-title').textContent = x.t;
+            document.getElementById('loading-sub').textContent = x.s;
+            document.getElementById('loading-bar').style.width = x.p;
+        }
+
+        function runDemo() {
+            showView('loading');
+            setLoading(0);
+            setTimeout(() => setLoading(1), 600);
+            setTimeout(() => setLoading(2), 1200);
+            setTimeout(() => {
+                const useMandarin = getSelectedSourceLang().includes('Mandarin') || outputMode === 'bilingual';
+                const clone = JSON.parse(JSON.stringify(useMandarin ? SAMPLE_MEETINGS.mandarin : SAMPLE_MEETINGS.product));
+                clone.id = 'note-' + Date.now();
+                clone.format = outputMode === 'bilingual' ? `Bilingual ${selectedTemplate}` : selectedTemplate;
+                notes.unshift(clone);
+                saveNotesToStorage();
+                openNoteInStudio(clone);
+                showToast('Executive meeting notes ready!', 'success');
+            }, 1750);
+        }
+        document.getElementById('btn-quick-demo').addEventListener('click', runDemo);
+
+        btnGenerate.addEventListener('click', async () => {
+            const apiKey = getSavedApiKey();
+            if (!apiKey) {
+                openSettingsModal('Add your free Gemini API key to transcribe, summarize, and translate your meeting notes.');
+                return;
+            }
+            const model = getSavedModel();
+            showView('loading');
+            setLoading(0);
+            const srcLang = getSelectedSourceLang();
+            const tgtLang = getSelectedTargetLang();
+            const isBilingual = outputMode === 'bilingual';
+
+            try {
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+                const bilingualRule = isBilingual
+                    ? `BILINGUAL MODE: Write every section in ${tgtLang} AND immediately pair it with the original ${srcLang === 'Auto-Detect' ? 'source language' : srcLang} text wrapped in <span class="bilingual-orig"><span class="lang-pill-tag">ORIG</span>original text</span>.`
+                    : `MONOLINGUAL MODE: Translate and write the entire structured output cleanly in ${tgtLang}.`;
+
+                const prompt = `Create professional meeting notes.\nSource Language: ${srcLang}\nTarget Language: ${tgtLang}\nOutput Mode: ${outputMode}\n${bilingualRule}\nTemplate: ${selectedTemplate}\nTone: ${selectedTone}\nReturn ONLY valid JSON matching:\n{"title":"Title","date":"${new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'})}","duration":"${audioDurationText}","language":"${isBilingual ? srcLang + ' + ' + tgtLang : tgtLang}","sentiment":"Constructive","attendees":"Names","summary":"Summary paragraph","discussionPoints":[{"topic":"Topic","bullets":["Point"]}],"decisions":["Decision"],"actionItems":[{"task":"Task","owner":"Owner","dueDate":"Date","priority":"High|Medium|Low","done":false}],"transcript":"Clean original transcript"}`;
+
+                const parts = [{ text: prompt }];
+                if (currentInputMode === 'paste') {
+                    parts.push({ text: `RAW TRANSCRIPT:\n${pasteTextarea.value}` });
+                } else if (audioBlob) {
+                    const b64 = await new Promise((res, rej) => {
+                        const r = new FileReader();
+                        r.onloadend = () => res(r.result.split(',')[1]);
+                        r.onerror = rej;
+                        r.readAsDataURL(audioBlob);
+                    });
+                    parts.push({ inlineData: { mimeType: audioMimeType, data: b64 } });
+                }
+
+                setLoading(1);
+                const resp = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json' } })
+                });
+                if (!resp.ok) throw new Error('API error');
+                setLoading(2);
+                const data = await resp.json();
+                const parsed = JSON.parse(data.candidates[0].content.parts[0].text);
+                parsed.id = 'note-' + Date.now();
+                parsed.format = isBilingual ? `Bilingual ${selectedTemplate}` : selectedTemplate;
+                notes.unshift(parsed);
+                saveNotesToStorage();
+                openNoteInStudio(parsed);
+                showToast('AI meeting notes generated!', 'success');
+            } catch (e) {
+                showToast('API error — check your Gemini API key or try Instant Demo.', 'error');
+                showView('input');
+            }
+        });
+
+        // Studio Inline Translate Current Note
+        const studioTranslateBar = document.getElementById('studio-translate-bar');
+        document.getElementById('btn-open-translate-bar').addEventListener('click', () => {
+            studioTranslateBar.classList.toggle('hidden');
+        });
+        document.getElementById('btn-close-translate-bar').addEventListener('click', () => {
+            studioTranslateBar.classList.add('hidden');
+        });
+        document.getElementById('btn-run-studio-translate').addEventListener('click', async () => {
+            if (!activeNote) return;
+            const apiKey = getSavedApiKey();
+            if (!apiKey) {
+                openSettingsModal('Add your free Gemini API key to translate this note into any language.');
+                return;
+            }
+            const model = getSavedModel();
+            const rawSel = document.getElementById('studio-target-lang').value;
+            const targetLang = rawSel === '__custom__'
+                ? (document.getElementById('studio-target-custom').value.trim() || 'English')
+                : rawSel;
+            const isBilingual = document.getElementById('studio-bilingual-check').checked;
+
+            showToast(`Translating note to ${targetLang}${isBilingual ? ' (Bilingual)' : ''}...`, 'info');
+            try {
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+                const prompt = `Translate the following meeting note JSON into ${targetLang}. ${isBilingual ? 'Keep it BILINGUAL by keeping the original text inside <span class="bilingual-orig">...</span> right below each translated item.' : 'Replace text with clean translation in ' + targetLang + '.'} Return ONLY valid JSON with the exact same keys:\n${JSON.stringify(activeNote)}`;
+                const resp = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } })
+                });
+                if (!resp.ok) throw new Error('API error');
+                const data = await resp.json();
+                const translated = JSON.parse(data.candidates[0].content.parts[0].text);
+                translated.id = activeNote.id;
+                translated.language = isBilingual ? `Bilingual (${targetLang})` : targetLang;
+                translated.format = isBilingual ? `Bilingual ${activeNote.format.replace(/^Bilingual\s+/i, '')}` : activeNote.format.replace(/^Bilingual\s+/i, '');
+                const idx = notes.findIndex(n => n.id === activeNote.id);
+                if (idx >= 0) notes[idx] = translated;
+                saveNotesToStorage();
+                openNoteInStudio(translated);
+                studioTranslateBar.classList.add('hidden');
+                showToast(`Translated to ${targetLang}!`, 'success');
+            } catch (e) {
+                showToast('Translation API unavailable right now. Try the Mandarin sample note!', 'error');
+            }
+        });
+
+        // ==================== EXPORTS ====================
+        const exportBtn = document.getElementById('btn-export-menu');
+        const exportDropdown = document.getElementById('export-dropdown');
+        exportBtn.addEventListener('click', (e) => { e.stopPropagation(); exportDropdown.classList.toggle('hidden'); });
+        document.addEventListener('click', () => exportDropdown.classList.add('hidden'));
+
+        function copyText(text, successMsg) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            showToast(successMsg, 'success');
+        }
+
+        function exportPDF() {
+            if (!activeNote) { showToast('Open or generate a note first.', 'error'); return; }
+            const el = document.getElementById('printable-document');
+            const name = (activeNote.title || 'EchoNotes').replace(/\s+/g, '-');
+            if (typeof html2pdf !== 'undefined') {
+                showToast('Generating PDF...', 'info');
+                html2pdf().set({
+                    margin: [0.4, 0.4, 0.4, 0.4],
+                    filename: `${name}.pdf`,
+                    image: { type: 'jpeg', quality: 0.98 },
+                    html2canvas: { scale: 2, useCORS: true },
+                    jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' }
+                }).from(el).save().then(() => showToast('PDF downloaded!', 'success'));
+            } else {
+                window.print();
+            }
+        }
+
+        document.getElementById('btn-export-pdf').addEventListener('click', exportPDF);
+        document.getElementById('btn-export-doc').addEventListener('click', () => {
+            if (!activeNote) { showToast('Open or generate a note first.', 'error'); return; }
+            const dir = isRtlLanguage(activeNote.language || getSelectedTargetLang()) ? 'rtl' : 'ltr';
+            const html = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'><head><meta charset='utf-8'><style>body{font-family:'Microsoft YaHei','PingFang SC','Noto Sans SC',Arial,sans-serif;color:#0f172a;line-height:1.6;direction:${dir}}table{border-collapse:collapse;width:100%}th,td{border:1px solid #cbd5e1;padding:8px;font-size:12px}th{background:#f1f5f9}.bilingual-orig{display:block;color:#475569;font-size:11px;margin-top:4px;border-left:2px solid #c7d2fe;padding-left:6px}.lang-pill-tag{font-size:9px;font-weight:bold;color:#4f46e5;margin-right:4px}</style></head><body>${document.getElementById('printable-document').innerHTML}</body></html>`;
+            const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `${(activeNote.title || 'EchoNotes').replace(/\s+/g, '-')}.doc`;
+            a.click();
+            showToast('Word (.doc) downloaded with full Unicode/CJK support!', 'success');
+        });
+        document.getElementById('btn-copy-md').addEventListener('click', () => {
+            if (!activeNote) { showToast('Open or generate a note first.', 'error'); return; }
+            const stripHtml = s => (s || '').replace(/<[^>]+>/g, '').trim();
+            const md = `# ${stripHtml(activeNote.title)}\n**Date:** ${activeNote.date} | **Duration:** ${activeNote.duration}\n\n## Executive Summary\n${stripHtml(activeNote.summary)}\n\n## Decisions\n${(activeNote.decisions || []).map(d => `- ${stripHtml(d)}`).join('\n')}\n\n## Action Items\n${(activeNote.actionItems || []).map(t => `- [${t.done ? 'x' : ' '}] ${stripHtml(t.task)} (@${t.owner}, due ${t.dueDate})`).join('\n')}`;
+            copyText(md, 'Copied as Markdown!');
+        });
+
+        // ==================== SHORTCUTS MODAL & KEYS ====================
+        const shortcutsModal = document.getElementById('shortcuts-modal');
+        document.getElementById('btn-open-shortcuts').addEventListener('click', () => shortcutsModal.classList.remove('hidden'));
+        document.getElementById('btn-close-shortcuts').addEventListener('click', () => shortcutsModal.classList.add('hidden'));
+
+        // BYOK Settings Modal Events
+        document.getElementById('btn-header-settings').addEventListener('click', () => openSettingsModal());
+        document.getElementById('btn-sidebar-settings').addEventListener('click', () => openSettingsModal());
+        document.getElementById('btn-close-settings').addEventListener('click', closeSettingsModal);
+        document.getElementById('settings-modal').addEventListener('click', (e) => {
+            if (e.target.id === 'settings-modal') closeSettingsModal();
+        });
+
+        document.getElementById('btn-toggle-key-vis').addEventListener('click', () => {
+            const inp = document.getElementById('api-key-input');
+            const isPass = inp.type === 'password';
+            inp.type = isPass ? 'text' : 'password';
+            document.getElementById('icon-key-eye').classList.toggle('hidden', isPass);
+            document.getElementById('icon-key-eye-off').classList.toggle('hidden', !isPass);
+        });
+
+        document.getElementById('btn-save-key').addEventListener('click', () => {
+            const key = document.getElementById('api-key-input').value.trim();
+            const model = document.getElementById('api-model-select').value;
+            try {
+                if (key) {
+                    localStorage.setItem(API_KEY_STORAGE, key);
+                } else {
+                    localStorage.removeItem(API_KEY_STORAGE);
+                }
+                localStorage.setItem(API_MODEL_STORAGE, model);
+            } catch (e) {}
+            updateApiStatusDots();
+            if (key) {
+                showApiTestFeedback('API key saved locally in your browser.', true);
+                showToast('Gemini API key saved!', 'success');
+            } else {
+                showApiTestFeedback('API key cleared.', false);
+                showToast('API key cleared', 'info');
+            }
+        });
+
+        document.getElementById('btn-clear-key').addEventListener('click', () => {
+            document.getElementById('api-key-input').value = '';
+            try {
+                localStorage.removeItem(API_KEY_STORAGE);
+            } catch (e) {}
+            updateApiStatusDots();
+            showApiTestFeedback('API key removed from this browser.', false);
+            showToast('API key cleared', 'info');
+        });
+
+        document.getElementById('btn-test-key').addEventListener('click', async () => {
+            const key = document.getElementById('api-key-input').value.trim();
+            const model = document.getElementById('api-model-select').value;
+            if (!key) {
+                showApiTestFeedback('Please enter an API key first before testing.', false);
+                return;
+            }
+            const label = document.getElementById('test-key-label');
+            const btn = document.getElementById('btn-test-key');
+            btn.disabled = true;
+            label.textContent = 'Testing...';
+            try {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+                const resp = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: 'Reply with OK' }] }] })
+                });
+                if (!resp.ok) {
+                    const errData = await resp.json().catch(() => ({}));
+                    const msg = errData?.error?.message || `HTTP ${resp.status}`;
+                    showApiTestFeedback(`Key test failed: ${msg}`, false);
+                } else {
+                    showApiTestFeedback(`Success! Connected to ${model}.`, true);
+                }
+            } catch (e) {
+                showApiTestFeedback('Network error while testing API key. Check your connection.', false);
+            } finally {
+                btn.disabled = false;
+                label.textContent = 'Test Key';
+            }
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.ctrlKey || e.metaKey) {
+                if (e.key.toLowerCase() === 'e') { e.preventDefault(); exportPDF(); }
+                if (e.key.toLowerCase() === 'k') { e.preventDefault(); activeNote = null; showView('input'); }
+                if (e.key.toLowerCase() === 'd') { e.preventDefault(); document.documentElement.classList.toggle('dark'); }
+            }
+        });
+
+        // ==================== INIT ====================
+        loadNotesFromStorage();
+        renderSidebarNotes();
+        updateSidebarStats();
+        updateApiStatusDots();
+    </script>
+</body>
+</html>
+```
